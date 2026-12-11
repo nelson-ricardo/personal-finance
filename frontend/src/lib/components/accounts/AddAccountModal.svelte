@@ -110,7 +110,7 @@
 					class="w-full px-3 py-2.5 rounded-xl border border-brand-300 text-base sm:text-sm text-brand-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 bg-white"
 				>
 					<option value="">None (Uncategorized)</option>
-					{#each userCategories as cat (cat.id)}
+					{#each userCategories as cat (cat.id ?? cat.name)}
 						<option value={cat.name}>{cat.name}</option>
 					{/each}
 				</select>

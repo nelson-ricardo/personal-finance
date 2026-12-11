@@ -371,7 +371,7 @@
 									bind:value={split.envelope_name}
 									class="w-full px-2.5 py-1.5 rounded-xl border border-brand-300 text-xs text-brand-900 bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
 								>
-									{#each budgetingCategories as cat (cat.id)}
+									{#each budgetingCategories as cat (cat.id ?? cat.name)}
 										<optgroup label={cat.name}>
 											{#each cat.envelopes.filter((e) => e.is_active) as env (env.id)}
 												<option value={env.name}>{env.name}</option>
