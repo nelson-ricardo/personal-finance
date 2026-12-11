@@ -87,7 +87,7 @@
 								<span
 									class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800"
 								>
-									Financed
+									Financed{tx.term ? ` · ${tx.term}mo` : ''}
 								</span>
 							{:else if isReversal}
 								<span
@@ -111,6 +111,11 @@
 					>
 						{isIncome ? '+' : '-'}{formatCurrency(tx.total)}
 					</div>
+					{#if isFinanced && tx.monthly_payment != null}
+						<div class="text-[10px] font-mono text-purple-700 mt-0.5">
+							{formatCurrency(tx.monthly_payment)}/mo
+						</div>
+					{/if}
 
 					<div class="mt-1 flex items-center justify-end gap-1">
 						{#if tx.is_reconciled}

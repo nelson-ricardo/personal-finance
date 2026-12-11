@@ -110,6 +110,42 @@
 		(detailData?.splits || []).filter((s) => isCcBalancingSplit(s))
 	);
 
+	// Financed transaction view & edit helpers
+	const isFinanced = $derived(transaction?.transaction_type === 'FINANCED');
+	const financedTerm = $derived(detailData?.term ?? transaction?.term ?? null);
+	const financedMonthly = $derived(
+		detailData?.monthly_payment ?? transaction?.monthly_payment ?? null
+	);
+	const financedEnvelopeName = $derived(
+		isFinanced ? (detailData?.splits?.[0]?.envelope_name ?? null) : null
+	);
+	const financedEnvelope = $derived(
+		financedEnvelopeName
+			? (categories.flatMap((c) => c.envelopes).find((e) => e.name === financedEnvelopeName) ??
+					null)
+			: null
+	);
+	const financedPrincipalNum = $derived(
+		transaction
+			? typeof transaction.total === 'number'
+				? transaction.total
+				: parseFloat(transaction.total) || 0
+			: 0
+	);
+	const financedSavedAmount = $derived(
+		financedEnvelope ? parseFloat(financedEnvelope.balance) || 0 : 0
+	);
+	const financedProgressPct = $derived(
+		financedPrincipalNum > 0
+			? Math.min(100, Math.max(0, (financedSavedAmount / financedPrincipalNum) * 100))
+			: 0
+	);
+	const editFinancedMonthly = $derived(
+		$finForm.term && $finForm.term > 0 && parseFloat($finForm.amount || '0') > 0
+			? (parseFloat($finForm.amount || '0') / $finForm.term).toFixed(2)
+			: '0.00'
+	);
+
 	// Fetch detail when transaction changes
 	let lastLoadedId = $state<number | null>(null);
 
@@ -136,7 +172,8 @@
 							$finForm.posted_date = data.posted_date || '';
 							$finForm.payment_method_name = data.payment_method_name;
 							$finForm.amount = String(data.total);
-							$finForm.term = 12; // default if not provided
+							$finForm.term = data.term ?? transaction.term ?? 12;
+							$finForm.envelope_name = data.splits[0]?.envelope_name ?? '';
 							$finForm.note = data.note || '';
 							$finForm.is_reconciled = data.is_reconciled || false;
 							$finForm.was_reconciled = data.is_reconciled || false;
@@ -259,16 +296,24 @@
 			{#if !isEditing}
 				<!-- ================= VIEW MODE ================= -->
 				<!-- Primary Amount Card -->
-				<div class="p-4 rounded-2xl bg-brand-50 border border-brand-200/70 space-y-2">
+				<div
+					class="p-4 rounded-2xl border space-y-3 {isFinanced
+						? 'bg-purple-50/60 border-purple-200/80'
+						: 'bg-brand-50 border-brand-200/70'}"
+				>
 					<div class="flex items-center justify-between">
-						<span class="text-xs font-bold text-brand-600 uppercase tracking-wider">
-							Total Amount
+						<span
+							class="text-xs font-bold uppercase tracking-wider {isFinanced
+								? 'text-purple-800'
+								: 'text-brand-600'}"
+						>
+							{isFinanced ? 'Financed Principal' : 'Total Amount'}
 						</span>
 						<span
 							class="px-2 py-0.5 rounded-full text-[11px] font-bold font-sans {transaction.transaction_type ===
 							'REVERSAL'
 								? 'bg-[#6b1d2f]/10 text-[#6b1d2f]'
-								: transaction.transaction_type === 'FINANCED'
+								: isFinanced
 									? 'bg-purple-100 text-purple-800'
 									: 'bg-brand-200 text-brand-800'}"
 						>
@@ -280,8 +325,27 @@
 						{formatCurrency(transaction.total)}
 					</div>
 
-					{#if transaction.transaction_type === 'FINANCED'}
-						<p class="text-xs text-brand-700 font-mono">Credit Card Installment Purchase</p>
+					{#if isFinanced}
+						<div class="grid grid-cols-2 gap-2.5 pt-2.5 border-t border-purple-200/70">
+							<div>
+								<span class="block text-[10px] font-bold uppercase tracking-wider text-purple-700">
+									Monthly Payment
+								</span>
+								<span class="text-sm font-mono font-bold tabular-nums text-purple-950">
+									{financedMonthly != null ? `${formatCurrency(financedMonthly)} / mo` : '—'}
+								</span>
+							</div>
+							<div>
+								<span class="block text-[10px] font-bold uppercase tracking-wider text-purple-700">
+									Installment Term
+								</span>
+								<span class="text-sm font-mono font-bold tabular-nums text-purple-950">
+									{financedTerm != null
+										? `${financedTerm} ${financedTerm === 1 ? 'month' : 'months'}`
+										: '—'}
+								</span>
+							</div>
+						</div>
 					{/if}
 				</div>
 
@@ -342,55 +406,117 @@
 					</div>
 				{/if}
 
-				<!-- Envelope Split Allocations -->
-				<div class="space-y-2">
-					<span class="text-xs font-bold text-brand-800 uppercase tracking-wider block">
-						Envelope Allocations ({userSplits.length})
-					</span>
+				<!-- Financing Envelope vs Envelope Split Allocations -->
+				{#if isFinanced}
+					<div class="space-y-2">
+						<span class="text-xs font-bold text-brand-800 uppercase tracking-wider block">
+							Financing Envelope
+						</span>
 
-					{#if isLoadingDetail}
-						<div class="p-4 text-center text-xs text-brand-500 animate-pulse">
-							Loading envelope allocations...
-						</div>
-					{:else if userSplits.length > 0}
-						<div
-							class="border border-brand-200 rounded-xl overflow-hidden divide-y divide-brand-100"
-						>
-							{#each userSplits as split (split.id || split.envelope_name)}
-								<div class="p-2.5 flex items-center justify-between text-xs bg-white">
-									<div class="flex items-center gap-2">
-										<span class="text-brand-500">✉️</span>
-										<span class="font-semibold text-brand-900">{split.envelope_name}</span>
-									</div>
-									<span class="font-mono tabular-nums font-bold text-brand-900">
-										{formatCurrency(Math.abs(parseFloat(split.amount)))}
-									</span>
-								</div>
-							{/each}
-						</div>
-					{:else}
-						<div class="p-3 rounded-xl bg-brand-50 text-xs text-brand-600">
-							No user envelope splits found for this transaction.
-						</div>
-					{/if}
-
-					<!-- Automated Credit Card Balancing Info -->
-					{#if ccBalancingSplits.length > 0}
-						<div
-							class="p-2.5 rounded-xl bg-brand-100/60 border border-brand-200 text-xs flex items-center justify-between mt-2"
-						>
-							<div class="flex items-center gap-1.5 text-brand-800">
-								<span>💳</span>
-								<span class="font-medium">CC Payment Transfer:</span>
+						{#if isLoadingDetail}
+							<div class="p-4 text-center text-xs text-brand-500 animate-pulse">
+								Loading financing details...
 							</div>
-							<span class="font-mono tabular-nums font-bold text-brand-900">
-								+{formatCurrency(
-									ccBalancingSplits.reduce((acc, s) => acc + Math.abs(parseFloat(s.amount)), 0)
-								)}
-							</span>
-						</div>
-					{/if}
-				</div>
+						{:else if financedEnvelopeName}
+							<div class="rounded-xl border border-purple-200/90 bg-white p-3.5 space-y-3">
+								<div class="flex items-center justify-between gap-2">
+									<div class="flex items-center gap-2 min-w-0">
+										<span class="text-brand-500">✉️</span>
+										<span class="font-semibold text-sm text-brand-900 truncate">
+											{financedEnvelopeName}
+										</span>
+									</div>
+									{#if financedMonthly != null}
+										<span
+											class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-purple-100 text-purple-800 whitespace-nowrap"
+										>
+											{formatCurrency(financedMonthly)}/mo target
+										</span>
+									{/if}
+								</div>
+
+								{#if financedEnvelope}
+									<div class="space-y-1.5">
+										<div class="flex items-center justify-between text-xs font-mono">
+											<span class="text-brand-700">
+												{formatCurrency(financedSavedAmount)} saved
+											</span>
+											<span class="text-brand-500">
+												of {formatCurrency(financedPrincipalNum)}
+											</span>
+										</div>
+										<div class="w-full h-2 rounded-full bg-purple-100 overflow-hidden">
+											<div
+												class="h-full rounded-full bg-purple-600 transition-all duration-300"
+												style="width: {financedProgressPct.toFixed(1)}%"
+											></div>
+										</div>
+									</div>
+								{/if}
+
+								<p
+									class="text-[11px] text-brand-500 leading-relaxed pt-1 border-t border-brand-100"
+								>
+									Net upfront envelope impact is $0.00 (offsetting ledger entries). Fund this
+									envelope monthly to pay off the installment balance.
+								</p>
+							</div>
+						{:else}
+							<div class="p-3 rounded-xl bg-brand-50 text-xs text-brand-600">
+								No financing envelope linked to this transaction.
+							</div>
+						{/if}
+					</div>
+				{:else}
+					<div class="space-y-2">
+						<span class="text-xs font-bold text-brand-800 uppercase tracking-wider block">
+							Envelope Allocations ({userSplits.length})
+						</span>
+
+						{#if isLoadingDetail}
+							<div class="p-4 text-center text-xs text-brand-500 animate-pulse">
+								Loading envelope allocations...
+							</div>
+						{:else if userSplits.length > 0}
+							<div
+								class="border border-brand-200 rounded-xl overflow-hidden divide-y divide-brand-100"
+							>
+								{#each userSplits as split (split.id || split.envelope_name)}
+									<div class="p-2.5 flex items-center justify-between text-xs bg-white">
+										<div class="flex items-center gap-2">
+											<span class="text-brand-500">✉️</span>
+											<span class="font-semibold text-brand-900">{split.envelope_name}</span>
+										</div>
+										<span class="font-mono tabular-nums font-bold text-brand-900">
+											{formatCurrency(Math.abs(parseFloat(split.amount)))}
+										</span>
+									</div>
+								{/each}
+							</div>
+						{:else}
+							<div class="p-3 rounded-xl bg-brand-50 text-xs text-brand-600">
+								No user envelope splits found for this transaction.
+							</div>
+						{/if}
+
+						<!-- Automated Credit Card Balancing Info -->
+						{#if ccBalancingSplits.length > 0}
+							<div
+								class="p-2.5 rounded-xl bg-brand-100/60 border border-brand-200 text-xs flex items-center justify-between mt-2"
+							>
+								<div class="flex items-center gap-1.5 text-brand-800">
+									<span>💳</span>
+									<span class="font-medium">CC Payment Transfer:</span>
+								</div>
+								<span class="font-mono tabular-nums font-bold text-brand-900">
+									+{formatCurrency(
+										ccBalancingSplits.reduce((acc, s) => acc + Math.abs(parseFloat(s.amount)), 0)
+									)}
+								</span>
+							</div>
+						{/if}
+					</div>
+				{/if}
 			{:else}
 				<!-- ================= EDIT MODE ================= -->
 				{#if transaction.transaction_type === 'FINANCED'}
@@ -506,14 +632,42 @@
 									name="term"
 									type="number"
 									min="1"
+									max="120"
 									disabled={transaction.is_reconciled}
 									bind:value={$finForm.term}
-									class="w-full px-2.5 py-1.5 rounded-xl border border-brand-300 font-sans text-brand-900 disabled:bg-brand-100/50 disabled:cursor-not-allowed"
+									class="w-full px-2.5 py-1.5 rounded-xl border border-brand-300 font-mono text-brand-900 disabled:bg-brand-100/50 disabled:cursor-not-allowed"
 								/>
+								<div class="flex flex-wrap gap-1 mt-1.5">
+									{#each [3, 6, 12, 18, 24, 36] as preset (preset)}
+										<button
+											type="button"
+											disabled={transaction.is_reconciled}
+											onclick={() => ($finForm.term = preset)}
+											class="px-1.5 py-0.5 rounded-md text-[10px] font-mono transition-colors border disabled:opacity-50 disabled:cursor-not-allowed {$finForm.term ===
+											preset
+												? 'bg-brand-500 text-brand-50 border-brand-500 font-bold'
+												: 'bg-brand-50 text-brand-700 border-brand-200 hover:bg-brand-100 cursor-pointer'}"
+										>
+											{preset}mo
+										</button>
+									{/each}
+								</div>
 								{#if $finErrors.term}
 									<span class="text-[#6b1d2f] text-[11px] block mt-0.5">{$finErrors.term}</span>
 								{/if}
 							</div>
+						</div>
+
+						<!-- Live Monthly Installment Preview -->
+						<div
+							class="p-2.5 rounded-xl bg-purple-50/80 border border-purple-200 text-purple-950 flex items-center justify-between"
+						>
+							<span class="text-[11px] font-bold text-purple-700 uppercase tracking-wider">
+								Calculated Monthly Payment
+							</span>
+							<span class="font-mono font-bold tabular-nums text-xs">
+								${editFinancedMonthly} / mo
+							</span>
 						</div>
 
 						<div>

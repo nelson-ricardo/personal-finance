@@ -33,11 +33,16 @@
 		form: quickForm,
 		errors: quickErrors,
 		enhance: enhanceQuick,
-		submitting: adding
+		submitting: adding,
+		reset: resetQuickForm
 	} = superForm(formData, {
 		resetForm: true,
 		invalidateAll: true
 	});
+
+	export function reset() {
+		resetQuickForm();
+	}
 
 	const displayCategories = $derived(getUserVisibleCategories(categories));
 

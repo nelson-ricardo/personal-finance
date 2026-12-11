@@ -122,6 +122,14 @@
 		validationSummary = [];
 	}
 
+	function resetBatchState() {
+		rows = [];
+		submitError = null;
+		fileNotice = null;
+		validationSummary = [];
+		defaultDate = getLocalDateString();
+	}
+
 	function toggleSelectAll() {
 		const allSelected = actionableRows.every((r) => r.selected);
 		for (const r of rows) {
@@ -351,6 +359,7 @@
 			// Success!
 			if (onsuccess) onsuccess();
 			onclose();
+			resetBatchState();
 		} catch (err: unknown) {
 			submitError = err instanceof Error ? err.message : 'Unknown error occurred while submitting.';
 		} finally {

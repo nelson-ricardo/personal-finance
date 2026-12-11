@@ -8,6 +8,7 @@ Implements core double-entry accounting mechanics for:
 
 from datetime import date
 from decimal import Decimal
+import re
 from typing import List
 
 from sqlmodel import Session
@@ -230,6 +231,7 @@ def add_financed_transaction(session: Session, transaction: FinancedTransaction)
         is_reconciled=transaction.is_reconciled,
         payment_method_name=transaction.payment_method_name,
         transaction_type=TransactionType.FINANCED,
+        term=transaction.term,
         splits=[positive_entry, negative_entry]
     )
 
@@ -241,6 +243,41 @@ def add_financed_transaction(session: Session, transaction: FinancedTransaction)
     session.commit()
     session.refresh(master_transaction)
     return master_transaction
+
+
+def _resolve_financed_terms(
+    tx: Transaction, total: Decimal
+) -> tuple[int | None, Decimal | None]:
+    """Resolves installment term and monthly payment for a financed transaction."""
+    if tx.transaction_type != TransactionType.FINANCED:
+        return (None, None)
+
+    term = tx.term if (tx.term is not None and tx.term > 0) else None
+    parsed_monthly: Decimal | None = None
+
+    if term is None and tx.splits:
+        env = tx.splits[0].envelope
+        if env and env.note:
+            note_match = re.search(r"([\d.]+)\s*/\s*mo\.?", env.note, re.IGNORECASE)
+            if note_match:
+                val = Decimal(note_match.group(1))
+                if val > 0:
+                    parsed_monthly = val
+                    if total > 0:
+                        inferred = int(round(total / val))
+                        if inferred >= 1:
+                            term = inferred
+        if term is None and env and env.name:
+            name_match = re.search(r"\s-\s(\d+)$", env.name)
+            if name_match and int(name_match.group(1)) >= 1:
+                term = int(name_match.group(1))
+
+    if term is not None and term > 0 and total > 0:
+        monthly_payment: Decimal | None = round(total / Decimal(term), 2)
+    else:
+        monthly_payment = parsed_monthly
+
+    return (term, monthly_payment)
 
 
 def calculate_transaction_total(transaction: Transaction) -> Decimal:
@@ -442,6 +479,8 @@ def get_transactions(
             dest_acc = session.get(Account, tx.destination_account_id)
         dest_name = dest_acc.name if dest_acc else None
 
+        term, monthly_payment = _resolve_financed_terms(tx, total)
+
         results.append(
             TransactionResponse(
                 id=tx.id,
@@ -456,6 +495,8 @@ def get_transactions(
                 destination_account_name=dest_name,
                 transaction_type=tx.transaction_type,
                 total=total,
+                term=term,
+                monthly_payment=monthly_payment,
             )
         )
 
@@ -565,6 +606,8 @@ def get_transaction_by_id(session: Session, transaction_id: int) -> TransactionD
         dest_acc = session.get(Account, tx.destination_account_id)
     dest_name = dest_acc.name if dest_acc else None
 
+    term, monthly_payment = _resolve_financed_terms(tx, total)
+
     return TransactionDetailResponse(
         id=tx.id,
         merchant=tx.merchant,
@@ -578,6 +621,8 @@ def get_transaction_by_id(session: Session, transaction_id: int) -> TransactionD
         destination_account_name=dest_name,
         transaction_type=tx.transaction_type,
         total=total,
+        term=term,
+        monthly_payment=monthly_payment,
         splits=envelope_splits,
     )
 
@@ -900,6 +945,7 @@ def update_financed_transaction(
     new_amount = updates.amount if updates.amount is not None else old_amount
 
     if updates.term is not None:
+        tx.term = updates.term
         monthly_payment = round(new_amount / Decimal(updates.term), 2)
         target_envelope.note = f"{monthly_payment}/mo."
         session.add(target_envelope)

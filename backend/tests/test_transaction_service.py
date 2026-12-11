@@ -1916,3 +1916,73 @@ class TestEnvelopeSplitUbiquitousLanguage:
         )
         assert isinstance(new_split, EnvelopeSplit)
         assert new_split.amount == Decimal("-25.00")
+
+
+class TestFinancedTransactionTerms:
+    def test_create_financed_transaction_persists_and_returns_term(self, session):
+        get_or_create_account(session, "Citi Double Cash", AccountType.CREDIT_CARD)
+
+        financed_req = FinancedTransaction(
+            merchant="Ticketmaster",
+            amount=Decimal("244.88"),
+            term=3,
+            envelope_name="Flyleaf Tickets",
+            payment_method_name="Citi Double Cash",
+        )
+        tx = transaction_service.add_financed_transaction(session, financed_req)
+        assert tx.id is not None
+        assert tx.term == 3
+
+        detail = transaction_service.get_transaction_by_id(session, tx.id)
+        assert detail.term == 3
+        assert detail.monthly_payment == Decimal("81.63")
+
+        listed = transaction_service.get_transactions(session, account="Citi Double Cash")
+        matched = next(item for item in listed if item.id == tx.id)
+        assert matched.term == 3
+        assert matched.monthly_payment == Decimal("81.63")
+
+    def test_update_financed_transaction_updates_term_and_monthly_payment(self, session):
+        get_or_create_account(session, "Visa", AccountType.CREDIT_CARD)
+
+        tx = transaction_service.add_financed_transaction(
+            session,
+            FinancedTransaction(
+                merchant="Apple",
+                amount=Decimal("600.00"),
+                term=6,
+                payment_method_name="Visa",
+            ),
+        )
+        assert tx.id is not None
+
+        transaction_service.update_financed_transaction(
+            session,
+            tx.id,
+            FinancedTransactionUpdateRequest(term=3),
+        )
+        detail = transaction_service.get_transaction_by_id(session, tx.id)
+        assert detail.term == 3
+        assert detail.monthly_payment == Decimal("200.00")
+
+    def test_legacy_financed_transaction_infers_term_from_envelope_note(self, session):
+        get_or_create_account(session, "Citi", AccountType.CREDIT_CARD)
+
+        tx = transaction_service.add_financed_transaction(
+            session,
+            FinancedTransaction(
+                merchant="Ticketmaster",
+                amount=Decimal("244.88"),
+                term=3,
+                envelope_name="Legacy Tickets",
+                payment_method_name="Citi",
+            ),
+        )
+        assert tx.id is not None
+        tx.term = None
+        session.add(tx)
+        session.commit()
+
+        detail = transaction_service.get_transaction_by_id(session, tx.id)
+        assert detail.term == 3
+        assert detail.monthly_payment == Decimal("81.63")

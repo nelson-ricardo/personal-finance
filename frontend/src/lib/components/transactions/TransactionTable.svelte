@@ -42,14 +42,20 @@
 		}
 	}
 
-	// Calculate monthly payment if financed
-	function getMonthlyEstimate(tx: TransactionItem): string | null {
+	// Calculate monthly payment subtext if financed
+	function getFinancedSubtext(tx: TransactionItem): string | null {
 		if (tx.transaction_type !== 'FINANCED') return null;
+		if (tx.monthly_payment != null && tx.term != null) {
+			return `${formatCurrency(tx.monthly_payment)}/mo × ${tx.term}mo`;
+		}
+		if (tx.monthly_payment != null) {
+			return `${formatCurrency(tx.monthly_payment)}/mo`;
+		}
 		const total = typeof tx.total === 'number' ? tx.total : parseFloat(tx.total);
-		if (isNaN(total)) return null;
-		// Estimate standard 12 mo term if not in summary schema
-		const mo = (total / 12).toFixed(2);
-		return `$${mo}/mo`;
+		if (tx.term != null && tx.term > 0 && !isNaN(total)) {
+			return `${formatCurrency(total / tx.term)}/mo × ${tx.term}mo`;
+		}
+		return null;
 	}
 </script>
 
@@ -136,7 +142,7 @@
 				{@const isReversal = tx.transaction_type === 'REVERSAL'}
 				{@const isFinanced = tx.transaction_type === 'FINANCED'}
 				{@const isIncome = tx.transaction_type === 'INCOME'}
-				{@const monthlyEst = getMonthlyEstimate(tx)}
+				{@const financedSubtext = getFinancedSubtext(tx)}
 
 				<tr
 					onclick={() => onselect(tx)}
@@ -206,7 +212,7 @@
 								<span
 									class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800"
 								>
-									FINANCED
+									FINANCED{tx.term ? ` · ${tx.term}mo` : ''}
 								</span>
 							{:else if isIncome}
 								<span
@@ -246,9 +252,9 @@
 							>
 								{isIncome ? '+' : '-'}{formatCurrency(tx.total)}
 							</span>
-							{#if monthlyEst}
+							{#if financedSubtext}
 								<span class="text-[10px] font-mono text-purple-700">
-									est. {monthlyEst}
+									{financedSubtext}
 								</span>
 							{/if}
 						</div>

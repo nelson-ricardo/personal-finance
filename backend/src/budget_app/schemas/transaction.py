@@ -50,6 +50,7 @@ class TransactionRequest(TransactionBase):
         default=None, description="Optional destination account name for payments or transfers"
     )
     transaction_type: TransactionType = Field(description="Type classification of this transaction")
+    term: Optional[int] = Field(default=None, description="Optional number of monthly payment terms for financed transactions")
     splits: List[EnvelopeSplitRequest] = Field(
         default_factory=list, description="Envelope allocations and amounts"
     )
@@ -87,6 +88,8 @@ class TransactionResponse(TransactionBase):
     destination_account_name: Optional[str] = Field(default=None, description="Optional destination account display name")
     transaction_type: TransactionType = Field(description="Transaction type enum")
     total: Decimal = Field(description="Computed positive monetary total of the transaction")
+    term: Optional[int] = Field(default=None, description="Number of monthly installment terms for financed transactions")
+    monthly_payment: Optional[Decimal] = Field(default=None, description="Calculated monthly installment amount for financed transactions")
 
     @property
     def total_amount(self) -> Decimal:

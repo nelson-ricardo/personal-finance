@@ -18,6 +18,7 @@
 	let isFilterOpen = $state(false);
 	let isModalOpen = $state(false);
 	let isBatchModalOpen = $state(false);
+	let quickAddRef = $state<{ reset: () => void } | null>(null);
 	let modalDraft = $state<{
 		merchant: string;
 		amount: string;
@@ -103,7 +104,10 @@
 				(fresh.is_reconciled !== current.is_reconciled ||
 					fresh.merchant !== current.merchant ||
 					fresh.note !== current.note ||
-					fresh.logged_date !== current.logged_date)
+					fresh.logged_date !== current.logged_date ||
+					fresh.term !== current.term ||
+					fresh.monthly_payment !== current.monthly_payment ||
+					fresh.total !== current.total)
 			) {
 				activeTransaction = fresh;
 			}
@@ -245,6 +249,7 @@
 	<!-- Pinned Desktop Quick-Add Bar -->
 	<div class="hidden sm:block">
 		<TransactionQuickAdd
+			bind:this={quickAddRef}
 			formData={data.quickAddForm}
 			accounts={data.accounts}
 			categories={data.categories}
@@ -369,6 +374,11 @@
 	accounts={data.accounts}
 	categories={data.categories}
 	draft={modalDraft}
+	onsuccess={() => {
+		if (modalDraft) {
+			quickAddRef?.reset();
+		}
+	}}
 	onclose={() => {
 		isModalOpen = false;
 		modalDraft = null;

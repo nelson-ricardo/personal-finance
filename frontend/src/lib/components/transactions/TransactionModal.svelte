@@ -15,7 +15,8 @@
 		accounts,
 		categories,
 		draft,
-		onclose
+		onclose,
+		onsuccess
 	}: {
 		open: boolean;
 		expenseFormData: SuperValidated<Infer<typeof createExpenseSchema>>;
@@ -31,6 +32,7 @@
 			note: string;
 		} | null;
 		onclose: () => void;
+		onsuccess?: () => void;
 	} = $props();
 
 	let activeTab = $state<'expense' | 'financed'>('expense');
@@ -41,12 +43,17 @@
 		form: expenseForm,
 		errors: expenseErrors,
 		enhance: enhanceExpense,
-		submitting: creatingExpense
+		submitting: creatingExpense,
+		reset: resetExpenseForm
 	} = superForm(expenseFormData, {
 		resetForm: true,
 		invalidateAll: true,
 		onUpdated({ form }) {
-			if (form.valid) onclose();
+			if (form.valid) {
+				onsuccess?.();
+				onclose();
+				resetExpenseState();
+			}
 		}
 	});
 
@@ -56,12 +63,17 @@
 		form: financedForm,
 		errors: financedErrors,
 		enhance: enhanceFinanced,
-		submitting: creatingFinanced
+		submitting: creatingFinanced,
+		reset: resetFinancedForm
 	} = superForm(financedFormData, {
 		resetForm: true,
 		invalidateAll: true,
 		onUpdated({ form }) {
-			if (form.valid) onclose();
+			if (form.valid) {
+				onsuccess?.();
+				onclose();
+				resetFinancedForm();
+			}
 		}
 	});
 
@@ -83,6 +95,11 @@
 	const allActiveEnvelopes = $derived(
 		budgetingCategories.flatMap((c) => c.envelopes).filter((e) => e.is_active)
 	);
+
+	function resetExpenseState() {
+		resetExpenseForm();
+		splits = [{ envelope_name: allActiveEnvelopes[0]?.name || '', amount: '' }];
+	}
 
 	// Sync draft when opened from QuickAdd "Split?" button
 	$effect(() => {

@@ -78,6 +78,7 @@ def create_transaction(
         splits=splits_db,
         note=transaction_info.note,
         transaction_type=transaction_info.transaction_type,
+        term=getattr(transaction_info, "term", None),
     )
 
     session.add(transaction)

@@ -35,6 +35,8 @@ export const TransactionItemSchema = z.object({
 	destination_account_name: z.string().nullable().optional(),
 	transaction_type: TransactionTypeSchema,
 	total: z.union([z.string(), z.number()]),
+	term: z.number().int().nullable().optional(),
+	monthly_payment: z.union([z.string(), z.number()]).nullable().optional(),
 	splits: z.array(EnvelopeSplitSchema).optional()
 });
 export type TransactionItem = z.infer<typeof TransactionItemSchema>;

@@ -32,6 +32,7 @@ class Transaction(TransactionBase, table=True):
             SQLEnum(TransactionType), nullable=False, default=TransactionType.EXPENSE
         )
     )
+    term: Optional[int] = Field(default=None, nullable=True)
 
     # Link to payment method account
     account: "Account" = Relationship(
